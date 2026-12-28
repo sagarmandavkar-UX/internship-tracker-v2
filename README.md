@@ -121,3 +121,7 @@ GitHub Actions installs the pinned dependencies, compiles the code, and runs bot
 ## License
 
 Released under the [MIT License](LICENSE).
+
+
+## Optional Claude provider
+Install requirements, export `AI_PROVIDER=anthropic`, `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` (an available model ID). Job summaries and cover letters then use Claude. Failures fall back locally, not to another external provider, to avoid unexpected data sharing. Default OpenAI behavior is unchanged. Only submit data you are authorized to send. The included Claude Code job-analysis Skill is a separate reusable workflow; it is not automatically invoked by the API. Run `python -m pytest tests/test_claude_provider.py` for mocked tests. Live API behavior requires your own credentials and has not been measured here.

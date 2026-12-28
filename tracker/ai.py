@@ -13,6 +13,22 @@ except Exception:  # pragma: no cover
     OpenAI = None
 
 
+from . import claude_provider
+
+def _claude_enabled():
+    return os.getenv("AI_PROVIDER", "openai").lower() == "anthropic"
+
+def _parse_summary(text, source):
+    data = json.loads(text.strip().removeprefix("```json").removesuffix("```").strip())
+    if not isinstance(data, dict) or not isinstance(data.get("summary"), str) or not data["summary"].strip():
+        raise ValueError("Invalid summary")
+    if not isinstance(data.get("key_skills"), list) or not all(isinstance(s, str) for s in data["key_skills"]):
+        raise ValueError("Invalid skills")
+    deadline = data.get("deadline") or "Not detected"
+    if not isinstance(deadline, str):
+        raise ValueError("Invalid deadline")
+    return {"source": source, "summary": data["summary"], "key_skills": data["key_skills"], "deadline": deadline}
+
 def _client():
     key = os.getenv("OPENAI_API_KEY")
     if not key or OpenAI is None:
@@ -23,8 +39,17 @@ def _client():
 def summarize_job(job_description: str) -> dict[str, Any]:
     if not job_description.strip():
         raise ValueError("Paste a job description before summarizing.")
-    client = _client()
+    use_claude = _claude_enabled()
+    client = None if use_claude else _client()
     warning = None
+    if use_claude:
+        try:
+            return _parse_summary(claude_provider.complete(
+                "Return only JSON with summary, key_skills (string list), deadline (string or null). "
+                "Summarize the supplied job posting; do not invent facts.\n\n" + job_description[:40000]
+            ), "Claude")
+        except Exception:
+            warning = "Claude analysis unavailable or invalid. Showing the local term scan."
     if client:
         try:
             response = client.responses.create(
@@ -59,8 +84,20 @@ def resume_match(resume: str, job_description: str) -> dict[str, Any]:
 def cover_letter(company: str, role: str, resume: str, job_description: str, name: str) -> dict[str, str]:
     if not resume.strip() or not job_description.strip():
         raise ValueError("Paste both a resume and a job description.")
-    client = _client()
+    use_claude = _claude_enabled()
+    client = None if use_claude else _client()
     warning = ""
+    if use_claude:
+        try:
+            text = claude_provider.complete(
+                f"Draft a concise cover letter for {name}, {company}, {role}. Use only supplied facts. "
+                f"\nRESUME:\n{resume[:18000]}\nJOB:\n{job_description[:18000]}"
+            )
+            if not text.strip():
+                raise ValueError("Empty response")
+            return {"text": text, "source": "Claude"}
+        except Exception:
+            warning = "Claude generation unavailable. Showing a local template."
     if client:
         try:
             response = client.responses.create(
